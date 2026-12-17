@@ -10,7 +10,7 @@ import uuid
 # CONFIGURAÇÃO DA PÁGINA
 # ==========================================
 st.set_page_config(
-    page_title="AdsLog v2.0 - Mercado Ads & Shopee Ads",
+    page_title="AdsLog v2.1 - Mercado Ads & Shopee Ads",
     page_icon="📈",
     layout="wide",
     initial_sidebar_state="expanded",
@@ -137,6 +137,14 @@ MENU_OPCOES = [
     "Importar Métricas (CSV)",
 ]
 
+TIPOS_ALTERACAO = [
+    "Cadastro Inicial (Marco Zero)",
+    "Orçamento",
+    "ROAS Alvo",
+    "ACOS Alvo",
+    "Pausa / Ativação",
+]
+
 FATORES_EXTERNOS_OPCOES = [
     "Cupom / Liquidação",
     "Ruptura de estoque",
@@ -147,7 +155,7 @@ FATORES_EXTERNOS_OPCOES = [
 
 CHANGELOG_COLS = [
     "id", "data_hora", "canal", "campanha", "tipo_alteracao",
-    "valor_antes", "valor_depois", "margem_pct", "fatores_externos",
+    "valor_antes", "valor_depois", "acos_pct", "margem_pct", "fatores_externos",
     "link_sku", "data_revisao", "hipotese", "status_decisao", "observacao_avaliacao"
 ]
 
@@ -190,9 +198,10 @@ def carregar_dados_exemplo():
             "data_hora": (hoje - timedelta(days=2)).strftime("%Y-%m-%d %H:%M"),
             "canal": "Mercado Ads",
             "campanha": "Product Ads - Kit Manicure",
-            "tipo_alteracao": "ACOS / ROAS Alvo",
+            "tipo_alteracao": "ACOS Alvo",
             "valor_antes": "18%",
             "valor_depois": "15%",
+            "acos_pct": 16.4,
             "margem_pct": 32.0,
             "fatores_externos": "Alteração de preço",
             "link_sku": "MLB-123456789",
@@ -209,6 +218,7 @@ def carregar_dados_exemplo():
             "tipo_alteracao": "Orçamento",
             "valor_antes": "R$ 120,00",
             "valor_depois": "R$ 200,00",
+            "acos_pct": 21.3,
             "margem_pct": 38.0,
             "fatores_externos": "",
             "link_sku": "SHP-KIT-CAM-01",
@@ -222,32 +232,34 @@ def carregar_dados_exemplo():
             "data_hora": (hoje - timedelta(days=12)).strftime("%Y-%m-%d %H:%M"),
             "canal": "Mercado Ads",
             "campanha": "Rentabilidade - Escova Secadora",
-            "tipo_alteracao": "Orçamento",
-            "valor_antes": "R$ 80,00",
-            "valor_depois": "R$ 130,00",
+            "tipo_alteracao": "Cadastro Inicial (Marco Zero)",
+            "valor_antes": "Inicial",
+            "valor_depois": "R$ 80,00",
+            "acos_pct": 19.0,
             "margem_pct": 28.0,
             "fatores_externos": "Cupom / Liquidação",
             "link_sku": "MLB-987654321",
             "data_revisao": (hoje - timedelta(days=2)).strftime("%Y-%m-%d"),
-            "hipotese": "Campanha batendo limite de orçamento diário antes das 18h",
+            "hipotese": "Cadastro inicial da campanha rodando",
             "status_decisao": "Manter",
-            "observacao_avaliacao": "Aumento de vendas sem perda de margem"
+            "observacao_avaliacao": "Base registrada para futuras alterações"
         },
         {
             "id": "4",
             "data_hora": (hoje - timedelta(days=19)).strftime("%Y-%m-%d %H:%M"),
             "canal": "Shopee Ads",
             "campanha": "Busca - Bermuda Linho",
-            "tipo_alteracao": "Lance Palavra",
-            "valor_antes": "R$ 0,45",
-            "valor_depois": "R$ 0,65",
+            "tipo_alteracao": "ROAS Alvo",
+            "valor_antes": "4.0x",
+            "valor_depois": "5.5x",
+            "acos_pct": 24.5,
             "margem_pct": 30.0,
             "fatores_externos": "",
             "link_sku": "SHP-BERM-04",
             "data_revisao": (hoje - timedelta(days=12)).strftime("%Y-%m-%d"),
-            "hipotese": "Melhorar posição média no leilão",
+            "hipotese": "Forçar maior retorno por real investido",
             "status_decisao": "Reverter",
-            "observacao_avaliacao": "CPA subiu e ROAS caiu"
+            "observacao_avaliacao": "Volume de pedidos caiu demais"
         },
     ]
 
@@ -329,7 +341,7 @@ def update_change_status(row_id: str, novo_status: str, obs: str, conectado: boo
 # SIDEBAR
 # ==========================================
 with st.sidebar:
-    st.markdown("### 📈 AdsLog `v2.0`")
+    st.markdown("### 📈 AdsLog `v2.1`")
     st.caption("Mercado Ads & Shopee Ads")
 
     janela_dias = st.selectbox(
@@ -495,7 +507,6 @@ hoje_date = datetime.now().date()
 # PÁGINA 1: REGISTRAR ALTERAÇÃO
 # ==========================================
 if pagina == "Registrar Alteração":
-    # Alertas de Maturação & Revisões Pendentes
     if not df_log_f.empty:
         em_av = df_log_f[df_log_f["status_decisao"] == "Em Avaliação"].copy()
         if not em_av.empty:
@@ -541,26 +552,19 @@ if pagina == "Registrar Alteração":
                 if campanhas_existentes:
                     st.caption("Sugestões recentes: " + " • ".join(campanhas_existentes[:3]))
 
-                tipo_alt = st.selectbox(
-    "Tipo de Alteração",
-    [
-        "Cadastro Inicial (Marco Zero)",
-        "Orçamento",
-        "ROAS Alvo",
-        "ACOS Alvo",
-        "Pausa / Ativação",
-    ]
-)
-                c_a, c_b = st.columns(2)
-                val_antes = c_a.text_input("Valor Anterior", placeholder="Ex.: R$ 120,00")
-                val_depois = c_b.text_input("Novo Valor", placeholder="Ex.: R$ 200,00")
+                tipo_alt = st.selectbox("Tipo de Alteração", TIPOS_ALTERACAO)
 
-                c_m, c_l = st.columns([1, 2])
+                c_a, c_b = st.columns(2)
+                val_antes = c_a.text_input("Valor Anterior", placeholder="Ex.: Inicial ou R$ 120,00")
+                val_depois = c_b.text_input("Novo Valor", placeholder="Ex.: R$ 200,00 ou 5.0x")
+
+                c_ac, c_m, c_l = st.columns([1, 1, 1.5])
+                acos_in = c_ac.number_input("ACOS Atual (%)", min_value=0.0, max_value=500.0, value=0.0, step=0.1)
                 margem_in = c_m.number_input("Margem Bruta (%)", min_value=0.0, max_value=100.0, value=30.0, step=1.0)
-                link_sku = c_l.text_input("Link do Anúncio / SKU", placeholder="Ex.: MLB-123456 ou link")
+                link_sku = c_l.text_input("Link do Anúncio / SKU", placeholder="Ex.: MLB-123456")
 
                 fatores = st.multiselect("Fatores Externos (Contexto)", FATORES_EXTERNOS_OPCOES)
-                hipotese = st.text_area("Hipótese / Motivo", placeholder="Ex.: Escalar volume de pedidos aproveitando CTR acima da média")
+                hipotese = st.text_area("Hipótese / Motivo", placeholder="Ex.: Cadastro inicial ou escalar volume mantendo ROAS")
 
                 c_d1, c_d2 = st.columns(2)
                 data_alt_manual = c_d1.date_input("Data da Alteração", value=hoje_date)
@@ -580,6 +584,7 @@ if pagina == "Registrar Alteração":
                             "tipo_alteracao": tipo_alt,
                             "valor_antes": val_antes.strip(),
                             "valor_depois": val_depois.strip(),
+                            "acos_pct": float(acos_in),
                             "margem_pct": float(margem_in),
                             "fatores_externos": ", ".join(fatores),
                             "link_sku": link_sku.strip(),
@@ -651,7 +656,7 @@ if pagina == "Registrar Alteração":
             )
             exibir = df_log_f[[
                 "data_hora", "campanha", "tipo_alteracao", "valor_antes",
-                "valor_depois", "fatores_externos", "data_revisao", "status_decisao"
+                "valor_depois", "acos_pct", "fatores_externos", "data_revisao", "status_decisao"
             ]].head(15)
             st.dataframe(
                 exibir,
@@ -663,6 +668,7 @@ if pagina == "Registrar Alteração":
                     "tipo_alteracao": "Tipo",
                     "valor_antes": "Antes",
                     "valor_depois": "Depois",
+                    "acos_pct": st.column_config.NumberColumn("ACOS (%)", format="%.1f%%"),
                     "fatores_externos": "Fatores",
                     "data_revisao": "Revisão",
                     "status_decisao": "Status",
@@ -788,19 +794,18 @@ elif pagina == "Importar Métricas (CSV)":
             .str.replace(",", ".", regex=False)
             .str.strip(),
             errors="coerce"
-        ).fillna(0.0)col] = "data"
-            elif c in ["campanha", "campaign",
+        ).fillna(0.0)
 
     if up is not None:
         df_raw = pd.read_csv(up)
         st.subheader("Prévia do arquivo bruto")
         st.dataframe(df_raw.head(5), use_container_width=True)
 
-        # Mapeamento automático
         mapa = {}
         for col in df_raw.columns:
             c = col.lower().strip()
-            if c in ["data", "date", "dia"]: mapa[ "nome da campanha", "campaign name"]: mapa[col] = "campanha"
+            if c in ["data", "date", "dia"]: mapa[col] = "data"
+            elif c in ["campanha", "campaign", "nome da campanha", "campaign name"]: mapa[col] = "campanha"
             elif c in ["gasto", "custo", "spend", "expense", "investimento"]: mapa[col] = "gasto"
             elif c in ["receita", "vendas", "gmv", "sales", "receita gerada"]: mapa[col] = "receita"
             elif c in ["pedidos", "orders", "conversões", "conversoes"]: mapa[col] = "pedidos"
@@ -840,7 +845,7 @@ elif pagina == "Conexão Google Sheets":
     st.markdown("""
     1. Crie uma planilha no Google Sheets com **duas abas**:
        - **`change_log`** (cabeçalho na linha 1):
-         `id, data_hora, canal, campanha, tipo_alteracao, valor_antes, valor_depois, margem_pct, fatores_externos, link_sku, data_revisao, hipotese, status_decisao, observacao_avaliacao`
+         `id, data_hora, canal, campanha, tipo_alteracao, valor_antes, valor_depois, acos_pct, margem_pct, fatores_externos, link_sku, data_revisao, hipotese, status_decisao, observacao_avaliacao`
        - **`metricas_diarias`** (cabeçalho na linha 1):
          `data, canal, campanha, gasto, receita, pedidos, impressoes, cliques, receita_organica`
     2. Compartilhe a planilha como **Editor** com o e-mail da sua Service Account.
