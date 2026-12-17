@@ -5,68 +5,132 @@ from datetime import datetime, timedelta
 import uuid
 
 # ==========================================
-# CONFIGURAÇÃO DA PÁGINA & ESTILO
+# CONFIGURAÇÃO DA PÁGINA
 # ==========================================
 st.set_page_config(
-    page_title="AdsLog - Controle de Alterações",
+    page_title="AdsLog - Mercado Ads & Shopee Ads",
     page_icon="📈",
     layout="wide",
     initial_sidebar_state="expanded",
 )
 
-st.markdown("""
-<style>
-    /* Fundo principal claro e limpo */
-    .stApp {
-        background-color: #F4F6F9;
-    }
-    /* Sidebar escura */
-    [data-testid="stSidebar"] {
-        background-color: #1E293B;
-    }
-    [data-testid="stSidebar"] * {
-        color: #E2E8F0 !important;
-    }
-    /* Cards brancos */
-    .kpi-card {
-        background-color: #FFFFFF;
-        padding: 18px 20px;
-        border-radius: 10px;
-        border: 1px solid #E2E8F0;
-        box-shadow: 0 1px 3px rgba(0,0,0,0.04);
-    }
-    .kpi-title {
-        font-size: 13px;
-        color: #64748B;
-        font-weight: 500;
-        margin-bottom: 6px;
-    }
-    .kpi-value {
-        font-size: 24px;
-        font-weight: 700;
-        color: #0F172A;
-    }
-    .kpi-sub {
-        font-size: 12px;
-        color: #64748B;
-        margin-top: 4px;
-    }
-    .badge-green { color: #059669; font-weight: 600; }
-    .badge-red { color: #DC2626; font-weight: 600; }
-    .badge-amber { color: #D97706; font-weight: 600; }
-    /* Containers de formulário e gráficos */
-    div[data-testid="stVerticalBlockBorderWrapper"] {
-        background-color: #FFFFFF;
-        border-radius: 10px;
-        border: 1px solid #E2E8F0;
-        padding: 4px;
-    }
-</style>
-""", unsafe_allow_html=True)
+# ==========================================
+# ESTADO DO TEMA (CLARO / ESCURO)
+# ==========================================
+if "tema" not in st.session_state:
+    st.session_state.tema = "Claro"
+
+def aplicar_tema(tema: str):
+    if tema == "Escuro":
+        bg_app = "#0F172A"
+        bg_card = "#1E293B"
+        bg_sidebar = "#0B1120"
+        border_color = "#334155"
+        text_primary = "#F8FAFC"
+        text_secondary = "#CBD5E1"
+        input_bg = "#0F172A"
+        input_border = "#475569"
+        sidebar_text = "#F8FAFC"
+    else:
+        bg_app = "#F4F6F9"
+        bg_card = "#FFFFFF"
+        bg_sidebar = "#1E3A8A"  # Aba lateral azul
+        border_color = "#E2E8F0"
+        text_primary = "#0F172A"
+        text_secondary = "#475569"
+        input_bg = "#FFFFFF"
+        input_border = "#CBD5E1"
+        sidebar_text = "#F8FAFC"
+
+    st.markdown(f"""
+    <style>
+        /* Fundo principal */
+        .stApp, [data-testid="stAppViewContainer"], [data-testid="stHeader"] {{
+            background-color: {bg_app} !important;
+            color: {text_primary} !important;
+        }}
+
+        /* Textos gerais */
+        h1, h2, h3, h4, h5, h6, p, span, label, li, div {{
+            color: {text_primary};
+        }}
+        .stCaption, [data-testid="stCaptionContainer"] * {{
+            color: {text_secondary} !important;
+        }}
+
+        /* Sidebar */
+        [data-testid="stSidebar"] {{
+            background-color: {bg_sidebar} !important;
+            border-right: 1px solid {border_color};
+        }}
+        [data-testid="stSidebar"] * {{
+            color: {sidebar_text} !important;
+        }}
+        [data-testid="stSidebar"] input,
+        [data-testid="stSidebar"] select {{
+            color: #0F172A !important;
+        }}
+
+        /* Cards de KPI */
+        .kpi-card {{
+            background-color: {bg_card};
+            padding: 18px 20px;
+            border-radius: 10px;
+            border: 1px solid {border_color};
+            box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+        }}
+        .kpi-title {{
+            font-size: 13px;
+            color: {text_secondary} !important;
+            font-weight: 500;
+            margin-bottom: 6px;
+        }}
+        .kpi-value {{
+            font-size: 24px;
+            font-weight: 700;
+            color: {text_primary} !important;
+        }}
+        .kpi-sub {{
+            font-size: 12px;
+            color: {text_secondary} !important;
+            margin-top: 4px;
+        }}
+
+        /* Containers com borda */
+        div[data-testid="stVerticalBlockBorderWrapper"] {{
+            background-color: {bg_card} !important;
+            border-radius: 10px;
+            border: 1px solid {border_color} !important;
+            padding: 4px;
+        }}
+
+        /* Inputs, Selectbox e Textarea */
+        .stTextInput input, .stTextArea textarea, .stDateInput input {{
+            background-color: {input_bg} !important;
+            color: {text_primary} !important;
+            border: 1px solid {input_border} !important;
+        }}
+        [data-baseweb="select"] > div {{
+            background-color: {input_bg} !important;
+            color: {text_primary} !important;
+            border-color: {input_border} !important;
+        }}
+
+        /* Métricas nativas do Streamlit */
+        [data-testid="stMetricValue"] * {{
+            color: {text_primary} !important;
+        }}
+        [data-testid="stMetricLabel"] * {{
+            color: {text_secondary} !important;
+        }}
+    </style>
+    """, unsafe_allow_html=True)
 
 # ==========================================
 # CONSTANTES & CONEXÃO GOOGLE SHEETS
 # ==========================================
+CANAIS = ["Mercado Ads", "Shopee Ads"]
+
 CHANGELOG_COLS = [
     "id", "data_hora", "canal", "campanha", "tipo_alteracao",
     "valor_antes", "valor_depois", "hipotese", "status_decisao", "observacao_avaliacao"
@@ -96,18 +160,17 @@ def get_gsheet_client():
         return None, None
 
 def carregar_dados_exemplo():
-    """Dados fictícios para visualização imediata caso o Google Sheets não esteja conectado."""
     hoje = datetime.now()
     log_data = [
         {
             "id": "1",
             "data_hora": (hoje - timedelta(days=3)).strftime("%Y-%m-%d %H:%M"),
-            "canal": "Google Ads",
-            "campanha": "PMax - Calçados Masculinos",
-            "tipo_alteracao": "ROAS Alvo",
-            "valor_antes": "4.5x",
-            "valor_depois": "4.2x",
-            "hipotese": "Aumentar agressividade no leilão",
+            "canal": "Mercado Ads",
+            "campanha": "Product Ads - Kit Manicure",
+            "tipo_alteracao": "ACOS / ROAS Alvo",
+            "valor_antes": "18%",
+            "valor_depois": "15%",
+            "hipotese": "Reduzir ACOS mantendo volume de impressões",
             "status_decisao": "Em Avaliação",
             "observacao_avaliacao": ""
         },
@@ -126,14 +189,14 @@ def carregar_dados_exemplo():
         {
             "id": "3",
             "data_hora": (hoje - timedelta(days=12)).strftime("%Y-%m-%d %H:%M"),
-            "canal": "Google Ads",
-            "campanha": "Pesquisa - Botas de Couro",
-            "tipo_alteracao": "Negativação",
-            "valor_antes": "0 termos",
-            "valor_depois": "+24 termos ruins",
-            "hipotese": "Eliminar termos de pesquisa desqualificados",
+            "canal": "Mercado Ads",
+            "campanha": "Rentabilidade - Escova Secadora",
+            "tipo_alteracao": "Orçamento",
+            "valor_antes": "R$ 80,00",
+            "valor_depois": "R$ 130,00",
+            "hipotese": "Campanha batendo limite de orçamento diário antes das 18h",
             "status_decisao": "Manter",
-            "observacao_avaliacao": "Melhora de CTR e ROAS"
+            "observacao_avaliacao": "Aumento de vendas sem perda de margem"
         },
         {
             "id": "4",
@@ -149,7 +212,6 @@ def carregar_dados_exemplo():
         },
     ]
 
-    # Métricas diárias de exemplo para a campanha "Descoberta - Kit Camisetas Básicas"
     data_alt = (hoje - timedelta(days=9)).date()
     metricas = []
     for i in range(-14, 7):
@@ -211,7 +273,7 @@ def update_change_status(row_id: str, novo_status: str, obs: str, conectado: boo
         df = pd.DataFrame(ws.get_all_records())
         idx = df.index[df["id"].astype(str) == str(row_id)].tolist()
         if idx:
-            sheet_row = idx[0] + 2  # +1 header, +1 base-1
+            sheet_row = idx[0] + 2
             ws.update_cell(sheet_row, CHANGELOG_COLS.index("status_decisao") + 1, novo_status)
             ws.update_cell(sheet_row, CHANGELOG_COLS.index("observacao_avaliacao") + 1, obs)
     else:
@@ -220,24 +282,22 @@ def update_change_status(row_id: str, novo_status: str, obs: str, conectado: boo
         st.session_state.demo_log.loc[mask, "observacao_avaliacao"] = obs
 
 # ==========================================
-# CARREGAMENTO DE DADOS
-# ==========================================
-df_log, df_met, sheets_conectado = load_data()
-
-if not df_log.empty:
-    df_log["dt"] = pd.to_datetime(df_log["data_hora"], errors="coerce")
-    df_log = df_log.sort_values("dt", ascending=False)
-if not df_met.empty:
-    df_met["dt"] = pd.to_datetime(df_met["data"], errors="coerce")
-    for col in ["gasto", "receita", "pedidos", "impressoes", "cliques"]:
-        df_met[col] = pd.to_numeric(df_met[col], errors="coerce").fillna(0)
-
-# ==========================================
-# SIDEBAR (NAVEGAÇÃO E FILTROS)
+# SIDEBAR (NAVEGAÇÃO, TEMA E FILTROS)
 # ==========================================
 with st.sidebar:
-    st.markdown("### 📈 AdsLog `v1.0`")
-    st.caption("Google Ads & Shopee Ads")
+    st.markdown("### 📈 AdsLog `v1.1`")
+    st.caption("Mercado Ads & Shopee Ads")
+
+    tema_escolhido = st.radio(
+        "Tema da interface",
+        ["Claro", "Escuro"],
+        index=0 if st.session_state.tema == "Claro" else 1,
+        horizontal=True,
+    )
+    if tema_escolhido != st.session_state.tema:
+        st.session_state.tema = tema_escolhido
+        st.rerun()
+
     st.divider()
 
     pagina = st.radio(
@@ -253,11 +313,7 @@ with st.sidebar:
     )
 
     st.divider()
-    filtro_canais = st.multiselect(
-        "Canal",
-        ["Google Ads", "Shopee Ads"],
-        default=["Google Ads", "Shopee Ads"],
-    )
+    filtro_canais = st.multiselect("Canal", CANAIS, default=CANAIS)
     janela_dias = st.selectbox(
         "Janela de Análise",
         [7, 14, 30],
@@ -265,16 +321,28 @@ with st.sidebar:
     )
 
     st.divider()
+    df_log, df_met, sheets_conectado = load_data()
     if sheets_conectado:
         st.success("● Planilha Conectada (Google Sheets)")
     else:
         st.info("● Modo Demo (dados locais)")
 
-# Aplica filtro de canal
+# Aplica o CSS do tema selecionado
+aplicar_tema(st.session_state.tema)
+
+# Prepara dados
+if not df_log.empty:
+    df_log["dt"] = pd.to_datetime(df_log["data_hora"], errors="coerce")
+    df_log = df_log.sort_values("dt", ascending=False)
+if not df_met.empty:
+    df_met["dt"] = pd.to_datetime(df_met["data"], errors="coerce")
+    for col in ["gasto", "receita", "pedidos", "impressoes", "cliques"]:
+        df_met[col] = pd.to_numeric(df_met[col], errors="coerce").fillna(0)
+
 df_log_f = df_log[df_log["canal"].isin(filtro_canais)] if not df_log.empty else df_log
 
 # ==========================================
-# FUNÇÃO DE CÁLCULO ANTES x DEPOIS
+# FUNÇÃO DE CÁLCULO ANTES x DEPOIS E GRÁFICO
 # ==========================================
 def calcular_antes_depois(df_metricas, campanha, data_alteracao, dias=7):
     if df_metricas.empty:
@@ -295,41 +363,53 @@ def calcular_antes_depois(df_metricas, campanha, data_alteracao, dias=7):
 
     return {"antes": agg(antes), "depois": agg(depois), "serie": sub.sort_values("dt")}
 
-def plot_impacto(serie_df, data_alteracao, titulo_alt=""):
+def plot_impacto(serie_df, data_alteracao, titulo_alt="", escuro=False):
     data_ref = pd.to_datetime(data_alteracao)
+    bg = "#1E293B" if escuro else "#FFFFFF"
+    grid = "#334155" if escuro else "#F1F5F9"
+    font_color = "#F8FAFC" if escuro else "#0F172A"
+    line_color = "#60A5FA" if escuro else "#1E3A8A"
+
     fig = go.Figure()
     fig.add_trace(go.Scatter(
         x=serie_df["dt"], y=serie_df["receita"],
         mode="lines+markers",
         name="Receita (R$)",
-        line=dict(color="#1E293B", width=2.5),
+        line=dict(color=line_color, width=2.5),
         marker=dict(size=6)
     ))
-    fig.add_vline(x=data_ref, line_dash="dash", line_color="#64748B")
+    fig.add_vline(x=data_ref, line_dash="dash", line_color="#94A3B8")
     fig.add_annotation(
-        x=data_ref, y=serie_df["receita"].max() * 1.05 if not serie_df.empty else 0,
+        x=data_ref,
+        y=serie_df["receita"].max() * 1.05 if not serie_df.empty else 0,
         text=f"{data_ref.strftime('%d/%m')} - Alteração<br>{titulo_alt}",
-        showarrow=False, bgcolor="#FFFFFF", bordercolor="#CBD5E1", borderwidth=1, font=dict(size=10)
+        showarrow=False,
+        bgcolor=bg,
+        bordercolor=grid,
+        borderwidth=1,
+        font=dict(size=10, color=font_color),
     )
     fig.update_layout(
         height=240,
         margin=dict(l=10, r=10, t=30, b=10),
-        plot_bgcolor="#FFFFFF",
-        paper_bgcolor="#FFFFFF",
-        yaxis=dict(gridcolor="#F1F5F9", title="Receita (R$)"),
-        xaxis=dict(gridcolor="#F1F5F9"),
+        plot_bgcolor=bg,
+        paper_bgcolor=bg,
+        font=dict(color=font_color),
+        yaxis=dict(gridcolor=grid, title="Receita (R$)"),
+        xaxis=dict(gridcolor=grid),
         showlegend=False,
     )
     return fig
 
+is_dark = st.session_state.tema == "Escuro"
+
 # ==========================================
-# PÁGINA 1: REGISTRAR ALTERAÇÃO (DASHBOARD)
+# PÁGINA 1: REGISTRAR ALTERAÇÃO
 # ==========================================
 if pagina == "Registrar Alteração":
     st.title("Controle de Alterações de Campanhas")
-    st.caption("Histórico de ajustes no Google Ads & Shopee Ads com análise de impacto antes x depois")
+    st.caption("Histórico de ajustes no Mercado Ads & Shopee Ads com análise de impacto antes x depois")
 
-    # KPIs do topo
     total_mod = len(df_log_f)
     avaliados = len(df_log_f[df_log_f["status_decisao"].isin(["Manter", "Reverter", "Ajustar"])]) if not df_log_f.empty else 0
     pct_av = int((avaliados / total_mod) * 100) if total_mod > 0 else 0
@@ -356,11 +436,11 @@ if pagina == "Registrar Alteração":
         with st.container(border=True):
             st.subheader("📝 Registrar Nova Alteração")
             with st.form("form_nova_alteracao", clear_on_submit=True):
-                canal_sel = st.radio("Canal", ["Google Ads", "Shopee Ads"], horizontal=True)
+                canal_sel = st.radio("Canal", CANAIS, horizontal=True)
                 campanhas_existentes = sorted(df_log["campanha"].dropna().unique().tolist()) if not df_log.empty else []
                 campanha_input = st.text_input(
                     "Nome da Campanha",
-                    placeholder="Ex.: Descoberta - Kit Camisetas Básicas"
+                    placeholder="Ex.: Product Ads - Kit Manicure"
                 )
                 if campanhas_existentes:
                     st.caption("Sugestões recentes: " + " • ".join(campanhas_existentes[:3]))
@@ -368,7 +448,7 @@ if pagina == "Registrar Alteração":
                 tipo_alt = st.selectbox(
                     "Tipo de Alteração",
                     [
-                        "Orçamento", "ROAS Alvo", "Lance Palavra", "CPA Alvo",
+                        "Orçamento", "ACOS / ROAS Alvo", "Lance Palavra",
                         "Criativo / Título", "Negativação", "Pausa / Ativação", "Outro"
                     ]
                 )
@@ -402,7 +482,6 @@ if pagina == "Registrar Alteração":
     with col_destaque:
         with st.container(border=True):
             st.subheader(f"📈 Destaque de Impacto ({janela_dias} Dias Antes vs Depois)")
-            # Escolhe uma alteração que tenha métricas disponíveis
             camps_com_metricas = df_met["campanha"].unique().tolist() if not df_met.empty else []
             candidatos = df_log_f[df_log_f["campanha"].isin(camps_com_metricas)] if camps_com_metricas else pd.DataFrame()
             if not candidatos.empty:
@@ -423,7 +502,8 @@ if pagina == "Registrar Alteração":
                         plot_impacto(
                             res["serie"],
                             row_dest["data_hora"],
-                            f"{row_dest['tipo_alteracao']}: {row_dest['valor_antes']} → {row_dest['valor_depois']}"
+                            f"{row_dest['tipo_alteracao']}: {row_dest['valor_antes']} → {row_dest['valor_depois']}",
+                            escuro=is_dark
                         ),
                         use_container_width=True
                     )
@@ -506,7 +586,7 @@ elif pagina == "Análise Antes x Depois":
             c2.metric(f"Receita ({janela_dias}d)", f"R$ {d['receita']:,.2f}", f"{pct(a['receita'], d['receita']):+.1f}%")
             c3.metric(f"Pedidos ({janela_dias}d)", f"{d['pedidos']}", f"{pct(a['pedidos'], d['pedidos']):+.1f}%")
             c4.metric("ROAS", f"{d['roas']:.2f}x", f"{pct(a['roas'], d['roas']):+.1f}%")
-            st.plotly_chart(plot_impacto(res["serie"], row["data_hora"], row["tipo_alteracao"]), use_container_width=True)
+            st.plotly_chart(plot_impacto(res["serie"], row["data_hora"], row["tipo_alteracao"], escuro=is_dark), use_container_width=True)
 
 # ==========================================
 # PÁGINA 4: IMPORTAR MÉTRICAS (CSV)
