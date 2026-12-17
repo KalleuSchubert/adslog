@@ -782,11 +782,11 @@ if pagina == "Registrar Alteração":
                             c_a, c_b = st.columns(2)
                             orc_ant = c_a.number_input("Orçamento Diário Anterior (R$)", min_value=0.0, value=100.0, step=10.0)
                             orc_novo = c_b.number_input("Novo Orçamento Diário (R$)", min_value=0.0, value=150.0, step=10.0)
-                            meta_roas_in = st.number_input("Meta de ROAS Atual (x)", min_value=0.0, max_value=200.0, value=10.0, step=0.5)
+                            meta_roas_in = 0.0
                             val_antes = f"R$ {orc_ant:,.2f}/dia"
                             val_depois = f"R$ {orc_novo:,.2f}/dia"
-                            acos_previsto = calc_acos(meta_roas_in)
-                            acos_info_txt = f"🎯 **ACOS equivalente atual:** `{acos_previsto:.2f}%` (100 ÷ ROAS {meta_roas_in:.1f}x)"
+                            acos_previsto = 0.0
+                            acos_info_txt = ""
 
                         elif tipo_alt == "Meta de ROAS":
                             c_a, c_b = st.columns(2)
