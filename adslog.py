@@ -10,7 +10,7 @@ import uuid
 # CONFIGURAÇÃO DA PÁGINA
 # ==========================================
 st.set_page_config(
-    page_title="AdsLog v3.0 - Mercado Ads & Shopee Ads",
+    page_title="AdsLog v3.1 - Mercado Ads & Shopee Ads",
     page_icon="📈",
     layout="wide",
     initial_sidebar_state="expanded",
@@ -38,7 +38,7 @@ def aplicar_tema(escuro: bool):
     else:
         bg_app = "#F4F6F9"
         bg_card = "#FFFFFF"
-        bg_sidebar = "#2b2f36"  # Tema grafite sério de análise
+        bg_sidebar = "#2b2f36"
         border_color = "#E2E8F0"
         text_primary = "#0F172A"
         text_secondary = "#475569"
@@ -139,18 +139,19 @@ MENU_OPCOES = [
 ]
 
 TIPOS_CAMPANHA = [
-    "Cadastro Inicial (Marco Zero)",
+    "Nova campanha",
     "Orçamento",
     "Meta de ROAS",
     "Pausa / Ativação",
 ]
 
 TIPOS_ANUNCIO = [
-    "Cadastro Inicial do Anúncio",
+    "Novo anúncio",
     "Preço de Venda",
     "Criativo / Foto de Capa",
     "Título / SEO",
     "Estoque / Reposição",
+    "Atualização de Métricas",
     "Pausa / Ativação",
 ]
 
@@ -240,7 +241,7 @@ def carregar_dados_exemplo():
             "meta_roas": 10.0,
             "acos_calc_pct": calc_acos(10.0),
             "preco_venda": 0.0,
-            "margem_pct": 32.0,
+            "margem_pct": 0.0,
             "fatores_externos": "",
             "data_revisao": (hoje + timedelta(days=8)).strftime("%Y-%m-%d"),
             "hipotese": "Aumentar eficiência da campanha mantendo margem",
@@ -280,7 +281,7 @@ def carregar_dados_exemplo():
             "meta_roas": 8.0,
             "acos_calc_pct": calc_acos(8.0),
             "preco_venda": 0.0,
-            "margem_pct": 35.0,
+            "margem_pct": 0.0,
             "fatores_externos": "",
             "data_revisao": (hoje - timedelta(days=2)).strftime("%Y-%m-%d"),
             "hipotese": "Escalar volume de pedidos",
@@ -427,6 +428,85 @@ def save_row(tab_name: str, row: dict, cols: list, session_key: str, conectado: 
             [pd.DataFrame([row]), st.session_state[session_key]], ignore_index=True
         )
 
+def upsert_anuncio_com_historico(row_a: dict, df_anu_atual: pd.DataFrame, conectado: bool):
+    """Atualiza o anúncio em anuncios_campanha sem duplicar E grava o snapshot no change_log."""
+    hoje_str = datetime.now().strftime("%Y-%m-%d %H:%M")
+    dias_padrao = 10 if row_a["canal"] == "Mercado Ads" else 7
+    data_rev_str = (datetime.now().date() + timedelta(days=dias_padrao)).strftime("%Y-%m-%d")
+
+    existente = df_anu_atual[
+        (df_anu_atual["canal"].astype(str) == str(row_a["canal"])) &
+        (df_anu_atual["campanha"].astype(str) == str(row_a["campanha"])) &
+        (df_anu_atual["anuncio_id_sku"].astype(str).str.strip().str.lower() == str(row_a["anuncio_id_sku"]).strip().lower())
+    ] if not df_anu_atual.empty else pd.DataFrame()
+
+    if not existente.empty:
+        ant = existente.iloc[0]
+        row_a["id"] = str(ant["id"])
+        delta_ped = int(row_a["pedidos"]) - int(float(ant.get("pedidos", 0) or 0))
+        sinal = "+" if delta_ped >= 0 else ""
+
+        log_hist = {
+            "id": str(uuid.uuid4())[:8],
+            "data_hora": hoje_str,
+            "canal": row_a["canal"],
+            "nivel": "Anúncio",
+            "campanha": row_a["campanha"],
+            "anuncio_id_sku": row_a["anuncio_id_sku"],
+            "tipo_alteracao": "Atualização de Métricas",
+            "valor_antes": f"{int(float(ant.get('pedidos', 0) or 0))} ped. | ROAS {float(ant.get('roas_atual', 0) or 0):.1f}x | R$ {float(ant.get('preco_venda', 0) or 0):.2f}",
+            "valor_depois": f"{int(row_a['pedidos'])} ped. ({sinal}{delta_ped}) | ROAS {row_a['roas_atual']:.1f}x | R$ {row_a['preco_venda']:.2f}",
+            "meta_roas": float(row_a["meta_roas"]),
+            "acos_calc_pct": float(row_a["acos_atual_pct"]),
+            "preco_venda": float(row_a["preco_venda"]),
+            "margem_pct": float(row_a["margem_pct"]),
+            "fatores_externos": "",
+            "data_revisao": data_rev_str,
+            "hipotese": row_a["observacao"] or "Atualização de anúncio (histórico preservado automaticamente)",
+            "status_decisao": "Em Avaliação",
+            "observacao_avaliacao": f"Variação de pedidos: {sinal}{delta_ped} (Meta ROAS: {float(ant.get('meta_roas', 0) or 0):.1f}x → {row_a['meta_roas']:.1f}x)"
+        }
+        save_row("change_log", log_hist, CHANGELOG_COLS, "demo_log", conectado)
+
+        if conectado:
+            gc, sheet_id = get_gsheet_client()
+            sh = gc.open_by_key(sheet_id)
+            ws = sh.worksheet("anuncios_campanha")
+            df_sheet = pd.DataFrame(ws.get_all_records())
+            idx = df_sheet.index[df_sheet["id"].astype(str) == str(row_a["id"])].tolist()
+            if idx:
+                sheet_row = idx[0] + 2
+                ws.update(f"A{sheet_row}", [[row_a.get(c, "") for c in ANUNCIOS_COLS]])
+        else:
+            mask = st.session_state.demo_anu["id"].astype(str) == str(row_a["id"])
+            for c in ANUNCIOS_COLS:
+                st.session_state.demo_anu.loc[mask, c] = row_a.get(c, "")
+        return "atualizado"
+    else:
+        save_row("anuncios_campanha", row_a, ANUNCIOS_COLS, "demo_anu", conectado)
+        log_novo = {
+            "id": str(uuid.uuid4())[:8],
+            "data_hora": hoje_str,
+            "canal": row_a["canal"],
+            "nivel": "Anúncio",
+            "campanha": row_a["campanha"],
+            "anuncio_id_sku": row_a["anuncio_id_sku"],
+            "tipo_alteracao": "Novo anúncio",
+            "valor_antes": "Inicial",
+            "valor_depois": f"{int(row_a['pedidos'])} ped. | ROAS {row_a['roas_atual']:.1f}x | R$ {row_a['preco_venda']:.2f}",
+            "meta_roas": float(row_a["meta_roas"]),
+            "acos_calc_pct": float(row_a["acos_atual_pct"]),
+            "preco_venda": float(row_a["preco_venda"]),
+            "margem_pct": float(row_a["margem_pct"]),
+            "fatores_externos": "",
+            "data_revisao": data_rev_str,
+            "hipotese": row_a["observacao"] or "Cadastro inicial do anúncio na campanha",
+            "status_decisao": "Em Avaliação",
+            "observacao_avaliacao": ""
+        }
+        save_row("change_log", log_novo, CHANGELOG_COLS, "demo_log", conectado)
+        return "criado"
+
 def update_change_status(row_id: str, novo_status: str, obs: str, conectado: bool):
     if conectado:
         gc, sheet_id = get_gsheet_client()
@@ -447,7 +527,7 @@ def update_change_status(row_id: str, novo_status: str, obs: str, conectado: boo
 # SIDEBAR
 # ==========================================
 with st.sidebar:
-    st.markdown("### 📈 AdsLog `v3.0`")
+    st.markdown("### 📈 AdsLog `v3.1`")
     st.caption("Mercado Ads & Shopee Ads")
 
     janela_dias = st.selectbox(
@@ -508,6 +588,14 @@ if not df_met.empty:
 df_log_f = df_log[df_log["canal"] == canal_ativo].copy() if not df_log.empty else df_log.copy()
 df_anu_f = df_anu[df_anu["canal"] == canal_ativo].copy() if not df_anu.empty else df_anu.copy()
 df_met_f = df_met[df_met["canal"] == canal_ativo].copy() if not df_met.empty else df_met.copy()
+
+# Lista unificada de campanhas já existentes no canal
+campanhas_unicas_canal = sorted(
+    set(
+        (df_log_f["campanha"].dropna().astype(str).tolist() if not df_log_f.empty else []) +
+        (df_anu_f["campanha"].dropna().astype(str).tolist() if not df_anu_f.empty else [])
+    )
+)
 
 # ==========================================
 # CABEÇALHO SUPERIOR
@@ -615,7 +703,7 @@ is_dark = st.session_state.tema_escuro
 hoje_date = datetime.now().date()
 
 # ==========================================
-# PÁGINA 1: REGISTRAR ALTERAÇÃO (CAMPANHA OU ANÚNCIO)
+# PÁGINA 1: REGISTRAR ALTERAÇÃO
 # ==========================================
 if pagina == "Registrar Alteração":
     if not df_log_f.empty:
@@ -653,35 +741,45 @@ if pagina == "Registrar Alteração":
             nivel = st.radio("O que você alterou?", ["Campanha", "Anúncio"], horizontal=True)
 
             with st.form("form_nova_alteracao", clear_on_submit=True):
-                campanhas_existentes = sorted(df_log_f["campanha"].dropna().unique().tolist()) if not df_log_f.empty else []
-                campanha_input = st.text_input(
-                    "Nome da Campanha",
-                    placeholder="Ex.: Product Ads - Linha Beleza" if canal_ativo == "Mercado Ads" else "Ex.: Descoberta - Kits"
-                )
-                if campanhas_existentes:
-                    st.caption("Sugestões recentes: " + " • ".join(campanhas_existentes[:3]))
-
-                if nivel == "Anúncio":
-                    anuncio_sku = st.text_input("ID do Anúncio / SKU", placeholder="Ex.: MLB-123456 ou SHP-KIT-01")
-                    tipo_alt = st.selectbox("Tipo de Alteração", TIPOS_ANUNCIO)
-                else:
-                    anuncio_sku = "Todos"
+                if nivel == "Campanha":
                     tipo_alt = st.selectbox("Tipo de Alteração", TIPOS_CAMPANHA)
+                    campanha_input = st.text_input(
+                        "Nome da Campanha",
+                        placeholder="Ex.: Product Ads - Linha Beleza" if canal_ativo == "Mercado Ads" else "Ex.: Descoberta - Kits"
+                    )
+                    if campanhas_unicas_canal:
+                        st.caption("Campanhas existentes: " + " • ".join(campanhas_unicas_canal[:4]))
+                    anuncio_sku = "Todos"
+                else:
+                    tipo_alt = st.selectbox("Tipo de Alteração", TIPOS_ANUNCIO)
+                    opcoes_camp_reg = campanhas_unicas_canal + ["+ Digitar nova campanha"]
+                    camp_esc_reg = st.selectbox("Campanha", opcoes_camp_reg)
+                    if camp_esc_reg == "+ Digitar nova campanha":
+                        campanha_input = st.text_input("Nome da Nova Campanha")
+                    else:
+                        campanha_input = camp_esc_reg
+                    anuncio_sku = st.text_input("ID do Anúncio / SKU", placeholder="Ex.: MLB-123456 ou SHP-KIT-01")
 
                 c_a, c_b = st.columns(2)
                 val_antes = c_a.text_input("Valor Anterior", placeholder="Ex.: Inicial / R$ 49,90 / 8.0x")
                 val_depois = c_b.text_input("Novo Valor", placeholder="Ex.: R$ 54,90 / 10.0x")
 
-                c_r, c_p, c_m = st.columns(3)
-                meta_roas_in = c_r.number_input("Meta de ROAS (x)", min_value=0.0, max_value=200.0, value=10.0, step=0.5)
-                preco_in = c_p.number_input("Preço de Venda (R$)", min_value=0.0, max_value=50000.0, value=0.0, step=1.0)
-                margem_in = c_m.number_input("Margem Bruta (%)", min_value=0.0, max_value=100.0, value=30.0, step=1.0)
+                if nivel == "Campanha":
+                    # Na parte da campanha: sem Preço de venda e sem Margem Bruta
+                    meta_roas_in = st.number_input("Meta de ROAS (x)", min_value=0.0, max_value=200.0, value=10.0, step=0.5)
+                    preco_in = 0.0
+                    margem_in = 0.0
+                else:
+                    c_r, c_p, c_m = st.columns(3)
+                    meta_roas_in = c_r.number_input("Meta de ROAS (x)", min_value=0.0, max_value=200.0, value=10.0, step=0.5)
+                    preco_in = c_p.number_input("Preço de Venda (R$)", min_value=0.0, max_value=50000.0, value=0.0, step=1.0)
+                    margem_in = c_m.number_input("Margem Bruta (%)", min_value=0.0, max_value=100.0, value=30.0, step=1.0)
 
                 acos_previsto = calc_acos(meta_roas_in)
-                st.caption(f"🎯 **ACOS equivalente automático:** `{acos_previsto:.2f}%` (calculado via 100 ÷ ROAS {meta_roas_in:.1f}x)")
+                st.caption(f"🎯 **ACOS equivalente automático:** `{acos_previsto:.2f}%` (100 ÷ ROAS {meta_roas_in:.1f}x)")
 
                 fatores = st.multiselect("Fatores Externos (Contexto)", FATORES_EXTERNOS_OPCOES)
-                hipotese = st.text_area("Hipótese / Motivo", placeholder="Ex.: Testar subida de preço aproveitando ROAS alto")
+                hipotese = st.text_area("Hipótese / Motivo", placeholder="Ex.: Nova campanha ou ajuste de meta/preço")
 
                 c_d1, c_d2 = st.columns(2)
                 data_alt_manual = c_d1.date_input("Data da Alteração", value=hoje_date)
@@ -690,7 +788,7 @@ if pagina == "Registrar Alteração":
 
                 submitted = st.form_submit_button("💾 Salvar Alteração", use_container_width=True, type="primary")
                 if submitted:
-                    if not campanha_input.strip():
+                    if not str(campanha_input).strip():
                         st.error("Informe o nome da campanha.")
                     else:
                         novo_registro = {
@@ -698,8 +796,8 @@ if pagina == "Registrar Alteração":
                             "data_hora": datetime.combine(data_alt_manual, datetime.now().time()).strftime("%Y-%m-%d %H:%M"),
                             "canal": canal_ativo,
                             "nivel": nivel,
-                            "campanha": campanha_input.strip(),
-                            "anuncio_id_sku": anuncio_sku.strip() if nivel == "Anúncio" else "Todos",
+                            "campanha": str(campanha_input).strip(),
+                            "anuncio_id_sku": str(anuncio_sku).strip() if nivel == "Anúncio" else "Todos",
                             "tipo_alteracao": tipo_alt,
                             "valor_antes": val_antes.strip(),
                             "valor_depois": val_depois.strip(),
@@ -790,8 +888,16 @@ elif pagina == "Anúncios da Campanha":
     with c_form_a:
         with st.container(border=True):
             st.subheader("➕ Adicionar / Atualizar Anúncio")
+            st.caption("Se o SKU já existir na campanha, ele atualiza a foto atual e **salva automaticamente a variação no histórico**.")
+
+            opcoes_camp = campanhas_unicas_canal + ["+ Digitar nova campanha"]
+            camp_sel_form = st.selectbox("Selecione a Campanha", opcoes_camp, key="camp_sel_anuncio")
+            if camp_sel_form == "+ Digitar nova campanha":
+                camp_a = st.text_input("Nome da Nova Campanha", placeholder="Ex.: Product Ads - Linha Beleza")
+            else:
+                camp_a = camp_sel_form
+
             with st.form("form_anuncio", clear_on_submit=True):
-                camp_a = st.text_input("Campanha", placeholder="Ex.: Product Ads - Linha Beleza")
                 sku_a = st.text_input("ID do Anúncio / SKU", placeholder="Ex.: MLB-123456")
                 titulo_a = st.text_input("Título curto", placeholder="Ex.: Kit Manicure Profissional")
                 p1, p2 = st.columns(2)
@@ -807,8 +913,8 @@ elif pagina == "Anúncios da Campanha":
                 status_a = st.selectbox("Status do Anúncio", ["Ativo", "Pausado", "Em Observação"])
                 obs_a = st.text_input("Observação", placeholder="Ex.: Subir preço após fechar semana")
 
-                if st.form_submit_button("💾 Salvar Anúncio", use_container_width=True, type="primary"):
-                    if not camp_a.strip() or not sku_a.strip():
+                if st.form_submit_button("💾 Salvar / Atualizar Anúncio", use_container_width=True, type="primary"):
+                    if not str(camp_a).strip() or not sku_a.strip():
                         st.error("Informe Campanha e ID/SKU.")
                     else:
                         acos_a = calc_acos(roas_a)
@@ -816,7 +922,7 @@ elif pagina == "Anúncios da Campanha":
                         row_a = {
                             "id": str(uuid.uuid4())[:8],
                             "canal": canal_ativo,
-                            "campanha": camp_a.strip(),
+                            "campanha": str(camp_a).strip(),
                             "anuncio_id_sku": sku_a.strip(),
                             "titulo_anuncio": titulo_a.strip(),
                             "preco_venda": float(preco_a),
@@ -831,8 +937,11 @@ elif pagina == "Anúncios da Campanha":
                             "diagnostico": diag_a,
                             "observacao": obs_a.strip(),
                         }
-                        save_row("anuncios_campanha", row_a, ANUNCIOS_COLS, "demo_anu", sheets_conectado)
-                        st.success(f"Anúncio salvo! ACOS calculado: **{acos_a:.1f}%** | {diag_a}")
+                        acao = upsert_anuncio_com_historico(row_a, df_anu, sheets_conectado)
+                        if acao == "atualizado":
+                            st.success(f"Anúncio atualizado **com histórico salvo no log**! ACOS: **{acos_a:.1f}%** | {diag_a}")
+                        else:
+                            st.success(f"Novo anúncio cadastrado e registrado no log! ACOS: **{acos_a:.1f}%** | {diag_a}")
                         st.rerun()
 
     with c_list_a:
@@ -850,6 +959,18 @@ elif pagina == "Anúncios da Campanha":
                 camps = ["Todas"] + sorted(df_anu_f["campanha"].unique().tolist())
                 camp_sel = st.selectbox("Filtrar por Campanha", camps)
                 df_a_view = df_anu_f if camp_sel == "Todas" else df_anu_f[df_anu_f["campanha"] == camp_sel]
+
+                # Mini-KPIs da campanha selecionada
+                g_tot = df_a_view["gasto"].sum()
+                r_tot = df_a_view["receita"].sum()
+                roas_med = (r_tot / g_tot) if g_tot > 0 else 0.0
+                acos_med = calc_acos(roas_med)
+                mk1, mk2, mk3, mk4 = st.columns(4)
+                mk1.metric("Gasto Total", f"R$ {g_tot:,.0f}")
+                mk2.metric("Receita Total", f"R$ {r_tot:,.0f}")
+                mk3.metric("ROAS Real", f"{roas_med:.1f}x")
+                mk4.metric("ACOS Real", f"{acos_med:.1f}%")
+
                 st.dataframe(
                     df_a_view[[
                         "anuncio_id_sku", "titulo_anuncio", "preco_venda", "meta_roas",
@@ -926,7 +1047,7 @@ elif pagina == "Análise Antes x Depois":
         opcoes = {f"[{r['data_hora'][:10]}] {r['campanha']} ({r['tipo_alteracao']}: {r['valor_antes']} → {r['valor_depois']})": r for _, r in df_log_f.iterrows()}
         sel = st.selectbox("Escolha a alteração para analisar", list(opcoes.keys()))
         row = opcoes[sel]
-        margem_val = float(row["margem_pct"]) if str(row.get("margem_pct", "")).replace(".", "", 1).isdigit() else 30.0
+        margem_val = float(row["margem_pct"]) if str(row.get("margem_pct", "")).replace(".", "", 1).isdigit() and float(row.get("margem_pct", 0) or 0) > 0 else 30.0
         res = calcular_antes_depois(df_met_f, row["campanha"], row["data_hora"], janela_dias, margem_val)
         if not res:
             st.warning("Não há métricas diárias cadastradas para essa campanha.")
