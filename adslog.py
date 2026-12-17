@@ -542,12 +542,15 @@ if pagina == "Registrar Alteração":
                     st.caption("Sugestões recentes: " + " • ".join(campanhas_existentes[:3]))
 
                 tipo_alt = st.selectbox(
-                    "Tipo de Alteração",
-                    [
-                        "Orçamento", "ACOS / ROAS Alvo", "Lance Palavra",
-                        "Criativo / Título", "Negativação", "Pausa / Ativação", "Outro"
-                    ]
-                )
+    "Tipo de Alteração",
+    [
+        "Cadastro Inicial (Marco Zero)",
+        "Orçamento",
+        "ROAS Alvo",
+        "ACOS Alvo",
+        "Pausa / Ativação",
+    ]
+)
                 c_a, c_b = st.columns(2)
                 val_antes = c_a.text_input("Valor Anterior", placeholder="Ex.: R$ 120,00")
                 val_depois = c_b.text_input("Novo Valor", placeholder="Ex.: R$ 200,00")
@@ -785,7 +788,8 @@ elif pagina == "Importar Métricas (CSV)":
             .str.replace(",", ".", regex=False)
             .str.strip(),
             errors="coerce"
-        ).fillna(0.0)
+        ).fillna(0.0)col] = "data"
+            elif c in ["campanha", "campaign",
 
     if up is not None:
         df_raw = pd.read_csv(up)
@@ -796,8 +800,7 @@ elif pagina == "Importar Métricas (CSV)":
         mapa = {}
         for col in df_raw.columns:
             c = col.lower().strip()
-            if c in ["data", "date", "dia"]: mapa[col] = "data"
-            elif c in ["campanha", "campaign", "nome da campanha", "campaign name"]: mapa[col] = "campanha"
+            if c in ["data", "date", "dia"]: mapa[ "nome da campanha", "campaign name"]: mapa[col] = "campanha"
             elif c in ["gasto", "custo", "spend", "expense", "investimento"]: mapa[col] = "gasto"
             elif c in ["receita", "vendas", "gmv", "sales", "receita gerada"]: mapa[col] = "receita"
             elif c in ["pedidos", "orders", "conversões", "conversoes"]: mapa[col] = "pedidos"
