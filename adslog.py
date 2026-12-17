@@ -1073,13 +1073,15 @@ elif pagina == "Anúncios da Campanha":
 
                 g_tot = df_a_view["gasto"].sum()
                 r_tot = df_a_view["receita"].sum()
+                p_tot = int(df_a_view["pedidos"].sum())
                 roas_med = (r_tot / g_tot) if g_tot > 0 else 0.0
                 acos_med = calc_acos(roas_med)
-                mk1, mk2, mk3, mk4 = st.columns(4)
+                mk1, mk2, mk3, mk4, mk5 = st.columns(5)
                 mk1.metric("Gasto Total", f"R$ {g_tot:,.0f}")
                 mk2.metric("Receita Total", f"R$ {r_tot:,.0f}")
-                mk3.metric("ROAS Real", f"{roas_med:.1f}x")
-                mk4.metric("ACOS Real", f"{acos_med:.1f}%")
+                mk3.metric("Total de Pedidos", f"{p_tot}")
+                mk4.metric("ROAS Real", f"{roas_med:.1f}x")
+                mk5.metric("ACOS Real", f"{acos_med:.1f}%")
 
                 st.dataframe(
                     df_a_view[[
