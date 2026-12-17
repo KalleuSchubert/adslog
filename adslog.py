@@ -10,7 +10,7 @@ import uuid
 # CONFIGURAÇÃO DA PÁGINA
 # ==========================================
 st.set_page_config(
-    page_title="AdsLog v3.1 - Mercado Ads & Shopee Ads",
+    page_title="AdsLog v3.2 - Mercado Ads & Shopee Ads",
     page_icon="📈",
     layout="wide",
     initial_sidebar_state="expanded",
@@ -527,7 +527,7 @@ def update_change_status(row_id: str, novo_status: str, obs: str, conectado: boo
 # SIDEBAR
 # ==========================================
 with st.sidebar:
-    st.markdown("### 📈 AdsLog `v3.1`")
+    st.markdown("### 📈 AdsLog `v3.2`")
     st.caption("Mercado Ads & Shopee Ads")
 
     janela_dias = st.selectbox(
@@ -589,7 +589,6 @@ df_log_f = df_log[df_log["canal"] == canal_ativo].copy() if not df_log.empty els
 df_anu_f = df_anu[df_anu["canal"] == canal_ativo].copy() if not df_anu.empty else df_anu.copy()
 df_met_f = df_met[df_met["canal"] == canal_ativo].copy() if not df_met.empty else df_met.copy()
 
-# Lista unificada de campanhas já existentes no canal
 campanhas_unicas_canal = sorted(
     set(
         (df_log_f["campanha"].dropna().astype(str).tolist() if not df_log_f.empty else []) +
@@ -703,7 +702,7 @@ is_dark = st.session_state.tema_escuro
 hoje_date = datetime.now().date()
 
 # ==========================================
-# PÁGINA 1: REGISTRAR ALTERAÇÃO
+# PÁGINA 1: REGISTRAR ALTERAÇÃO (100% DINÂMICO)
 # ==========================================
 if pagina == "Registrar Alteração":
     if not df_log_f.empty:
@@ -738,48 +737,160 @@ if pagina == "Registrar Alteração":
     with col_form:
         with st.container(border=True):
             st.subheader(f"📝 Nova Alteração — {canal_ativo}")
+
+            # Seletores fora do form para atualizar os campos imediatamente
             nivel = st.radio("O que você alterou?", ["Campanha", "Anúncio"], horizontal=True)
+            if nivel == "Campanha":
+                tipo_alt = st.selectbox("Tipo de Alteração", TIPOS_CAMPANHA, key="tipo_camp_dyn")
+            else:
+                tipo_alt = st.selectbox("Tipo de Alteração", TIPOS_ANUNCIO, key="tipo_anu_dyn")
 
             with st.form("form_nova_alteracao", clear_on_submit=True):
+                val_antes = ""
+                val_depois = ""
+                meta_roas_in = 0.0
+                preco_in = 0.0
+                margem_in = 0.0
+                anuncio_sku = "Todos"
+                acos_info_txt = ""
+
+                # ======================================
+                # ESCOPO: CAMPANHA
+                # ======================================
                 if nivel == "Campanha":
-                    tipo_alt = st.selectbox("Tipo de Alteração", TIPOS_CAMPANHA)
-                    campanha_input = st.text_input(
-                        "Nome da Campanha",
-                        placeholder="Ex.: Product Ads - Linha Beleza" if canal_ativo == "Mercado Ads" else "Ex.: Descoberta - Kits"
-                    )
-                    if campanhas_unicas_canal:
-                        st.caption("Campanhas existentes: " + " • ".join(campanhas_unicas_canal[:4]))
-                    anuncio_sku = "Todos"
+                    if tipo_alt == "Nova campanha":
+                        campanha_input = st.text_input(
+                            "Nome da Nova Campanha",
+                            placeholder="Ex.: Product Ads - Linha Beleza" if canal_ativo == "Mercado Ads" else "Ex.: Descoberta - Kits"
+                        )
+                        c_o, c_r = st.columns(2)
+                        orc_ini = c_o.number_input("Orçamento Diário Inicial (R$)", min_value=0.0, value=50.0, step=10.0)
+                        meta_roas_in = c_r.number_input("Meta de ROAS Inicial (x)", min_value=0.0, max_value=200.0, value=10.0, step=0.5)
+                        val_antes = "Nova"
+                        val_depois = f"R$ {orc_ini:,.2f}/dia"
+                        acos_previsto = calc_acos(meta_roas_in)
+                        acos_info_txt = f"🎯 **ACOS equivalente automático:** `{acos_previsto:.2f}%` (100 ÷ ROAS {meta_roas_in:.1f}x)"
+                    else:
+                        opcoes_camp_reg = campanhas_unicas_canal + ["+ Digitar nova campanha"]
+                        camp_esc = st.selectbox("Selecione a Campanha", opcoes_camp_reg)
+                        if camp_esc == "+ Digitar nova campanha":
+                            campanha_input = st.text_input("Nome da Nova Campanha")
+                        else:
+                            campanha_input = camp_esc
+
+                        if tipo_alt == "Orçamento":
+                            c_a, c_b = st.columns(2)
+                            orc_ant = c_a.number_input("Orçamento Diário Anterior (R$)", min_value=0.0, value=100.0, step=10.0)
+                            orc_novo = c_b.number_input("Novo Orçamento Diário (R$)", min_value=0.0, value=150.0, step=10.0)
+                            meta_roas_in = st.number_input("Meta de ROAS Atual (x)", min_value=0.0, max_value=200.0, value=10.0, step=0.5)
+                            val_antes = f"R$ {orc_ant:,.2f}/dia"
+                            val_depois = f"R$ {orc_novo:,.2f}/dia"
+                            acos_previsto = calc_acos(meta_roas_in)
+                            acos_info_txt = f"🎯 **ACOS equivalente atual:** `{acos_previsto:.2f}%` (100 ÷ ROAS {meta_roas_in:.1f}x)"
+
+                        elif tipo_alt == "Meta de ROAS":
+                            c_a, c_b = st.columns(2)
+                            roas_ant = c_a.number_input("Meta de ROAS Anterior (x)", min_value=0.0, max_value=200.0, value=8.0, step=0.5)
+                            roas_novo = c_b.number_input("Nova Meta de ROAS (x)", min_value=0.0, max_value=200.0, value=10.0, step=0.5)
+                            meta_roas_in = roas_novo
+                            acos_ant = calc_acos(roas_ant)
+                            acos_previsto = calc_acos(roas_novo)
+                            val_antes = f"{roas_ant:.1f}x"
+                            val_depois = f"{roas_novo:.1f}x"
+                            acos_info_txt = f"🎯 **ACOS automático:** `{acos_ant:.2f}%` → `{acos_previsto:.2f}%`"
+
+                        elif tipo_alt == "Pausa / Ativação":
+                            acao_pausa = st.radio("Ação", ["Pausar campanha", "Ativar campanha"], horizontal=True)
+                            val_antes = "Ativa" if acao_pausa == "Pausar campanha" else "Pausada"
+                            val_depois = "Pausada" if acao_pausa == "Pausar campanha" else "Ativa"
+                            acos_previsto = 0.0
+
+                # ======================================
+                # ESCOPO: ANÚNCIO (ESPELHO ML / SHOPEE)
+                # ======================================
                 else:
-                    tipo_alt = st.selectbox("Tipo de Alteração", TIPOS_ANUNCIO)
                     opcoes_camp_reg = campanhas_unicas_canal + ["+ Digitar nova campanha"]
                     camp_esc_reg = st.selectbox("Campanha", opcoes_camp_reg)
                     if camp_esc_reg == "+ Digitar nova campanha":
                         campanha_input = st.text_input("Nome da Nova Campanha")
                     else:
                         campanha_input = camp_esc_reg
-                    anuncio_sku = st.text_input("ID do Anúncio / SKU", placeholder="Ex.: MLB-123456 ou SHP-KIT-01")
 
-                c_a, c_b = st.columns(2)
-                val_antes = c_a.text_input("Valor Anterior", placeholder="Ex.: Inicial / R$ 49,90 / 8.0x")
-                val_depois = c_b.text_input("Novo Valor", placeholder="Ex.: R$ 54,90 / 10.0x")
+                    # Tenta listar anúncios já vinculados à campanha escolhida
+                    skus_camp = []
+                    if not df_anu_f.empty and camp_esc_reg in df_anu_f["campanha"].values:
+                        skus_camp = sorted(df_anu_f[df_anu_f["campanha"] == camp_esc_reg]["anuncio_id_sku"].dropna().unique().tolist())
 
-                if nivel == "Campanha":
-                    # Na parte da campanha: sem Preço de venda e sem Margem Bruta
-                    meta_roas_in = st.number_input("Meta de ROAS (x)", min_value=0.0, max_value=200.0, value=10.0, step=0.5)
-                    preco_in = 0.0
-                    margem_in = 0.0
-                else:
-                    c_r, c_p, c_m = st.columns(3)
-                    meta_roas_in = c_r.number_input("Meta de ROAS (x)", min_value=0.0, max_value=200.0, value=10.0, step=0.5)
-                    preco_in = c_p.number_input("Preço de Venda (R$)", min_value=0.0, max_value=50000.0, value=0.0, step=1.0)
-                    margem_in = c_m.number_input("Margem Bruta (%)", min_value=0.0, max_value=100.0, value=30.0, step=1.0)
+                    if tipo_alt == "Novo anúncio" or not skus_camp:
+                        anuncio_sku = st.text_input("ID do Anúncio / SKU", placeholder="Ex.: MLB-123456 ou SHP-KIT-01")
+                    else:
+                        sku_esc = st.selectbox("Anúncio / SKU", skus_camp + ["+ Digitar novo SKU"])
+                        anuncio_sku = st.text_input("Novo ID do Anúncio / SKU") if sku_esc == "+ Digitar novo SKU" else sku_esc
 
-                acos_previsto = calc_acos(meta_roas_in)
-                st.caption(f"🎯 **ACOS equivalente automático:** `{acos_previsto:.2f}%` (100 ÷ ROAS {meta_roas_in:.1f}x)")
+                    if tipo_alt == "Novo anúncio":
+                        c_p, c_m, c_r = st.columns(3)
+                        preco_in = c_p.number_input("Preço Inicial (R$)", min_value=0.0, value=49.90, step=1.0)
+                        margem_in = c_m.number_input("Margem Bruta (%)", min_value=0.0, max_value=100.0, value=30.0, step=1.0)
+                        meta_roas_in = c_r.number_input("Meta de ROAS (x)", min_value=0.0, max_value=200.0, value=10.0, step=0.5)
+                        val_antes = "Novo"
+                        val_depois = f"R$ {preco_in:,.2f}"
+                        acos_previsto = calc_acos(meta_roas_in)
+                        acos_info_txt = f"🎯 **ACOS equivalente automático:** `{acos_previsto:.2f}%`"
+
+                    elif tipo_alt == "Preço de Venda":
+                        c_a, c_b = st.columns(2)
+                        p_ant = c_a.number_input("Preço Anterior (R$)", min_value=0.0, value=49.90, step=1.0)
+                        p_novo = c_b.number_input("Novo Preço (R$)", min_value=0.0, value=54.90, step=1.0)
+                        c_m, c_r = st.columns(2)
+                        margem_in = c_m.number_input("Margem Bruta (%)", min_value=0.0, max_value=100.0, value=30.0, step=1.0)
+                        meta_roas_in = c_r.number_input("Meta de ROAS (x)", min_value=0.0, max_value=200.0, value=10.0, step=0.5)
+                        preco_in = p_novo
+                        val_antes = f"R$ {p_ant:,.2f}"
+                        val_depois = f"R$ {p_novo:,.2f}"
+                        acos_previsto = calc_acos(meta_roas_in)
+                        acos_info_txt = f"🎯 **ACOS equivalente automático:** `{acos_previsto:.2f}%`"
+
+                    elif tipo_alt == "Criativo / Foto de Capa":
+                        val_antes = st.text_input("Criativo / Capa Anterior", placeholder="Ex.: Foto fundo branco simples")
+                        val_depois = st.text_input("Novo Criativo / Capa", placeholder="Ex.: Foto ambientada com selo de kit")
+                        meta_roas_in = st.number_input("Meta de ROAS (x)", min_value=0.0, max_value=200.0, value=10.0, step=0.5)
+                        acos_previsto = calc_acos(meta_roas_in)
+                        acos_info_txt = f"🎯 **ACOS equivalente automático:** `{acos_previsto:.2f}%`"
+
+                    elif tipo_alt == "Título / SEO":
+                        val_antes = st.text_input("Título Anterior", placeholder="Ex.: Kit Manicure 5 peças")
+                        val_depois = st.text_input("Novo Título", placeholder="Ex.: Kit Manicure Profissional Unhas Gel 5 peças")
+                        meta_roas_in = st.number_input("Meta de ROAS (x)", min_value=0.0, max_value=200.0, value=10.0, step=0.5)
+                        acos_previsto = calc_acos(meta_roas_in)
+                        acos_info_txt = f"🎯 **ACOS equivalente automático:** `{acos_previsto:.2f}%`"
+
+                    elif tipo_alt == "Estoque / Reposição":
+                        c_a, c_b = st.columns(2)
+                        e_ant = c_a.number_input("Estoque Anterior (un.)", min_value=0, value=0, step=1)
+                        e_novo = c_b.number_input("Novo Estoque (un.)", min_value=0, value=50, step=1)
+                        val_antes = f"{e_ant} un."
+                        val_depois = f"{e_novo} un."
+                        acos_previsto = 0.0
+
+                    elif tipo_alt == "Atualização de Métricas":
+                        c_a, c_b = st.columns(2)
+                        val_antes = c_a.text_input("Resumo Anterior", placeholder="Ex.: 8 ped. | ROAS 15x")
+                        val_depois = c_b.text_input("Novo Resumo", placeholder="Ex.: 28 ped. | ROAS 6x")
+                        meta_roas_in = st.number_input("Meta de ROAS (x)", min_value=0.0, max_value=200.0, value=10.0, step=0.5)
+                        acos_previsto = calc_acos(meta_roas_in)
+                        acos_info_txt = f"🎯 **ACOS equivalente automático:** `{acos_previsto:.2f}%`"
+
+                    elif tipo_alt == "Pausa / Ativação":
+                        acao_pausa = st.radio("Ação", ["Pausar anúncio", "Ativar anúncio"], horizontal=True)
+                        val_antes = "Ativo" if acao_pausa == "Pausar anúncio" else "Pausado"
+                        val_depois = "Pausado" if acao_pausa == "Pausar anúncio" else "Ativo"
+                        acos_previsto = 0.0
+
+                if acos_info_txt:
+                    st.caption(acos_info_txt)
 
                 fatores = st.multiselect("Fatores Externos (Contexto)", FATORES_EXTERNOS_OPCOES)
-                hipotese = st.text_area("Hipótese / Motivo", placeholder="Ex.: Nova campanha ou ajuste de meta/preço")
+                hipotese = st.text_area("Hipótese / Motivo", placeholder="Descreva o motivo da alteração (ou da pausa/ativação)")
 
                 c_d1, c_d2 = st.columns(2)
                 data_alt_manual = c_d1.date_input("Data da Alteração", value=hoje_date)
@@ -799,8 +910,8 @@ if pagina == "Registrar Alteração":
                             "campanha": str(campanha_input).strip(),
                             "anuncio_id_sku": str(anuncio_sku).strip() if nivel == "Anúncio" else "Todos",
                             "tipo_alteracao": tipo_alt,
-                            "valor_antes": val_antes.strip(),
-                            "valor_depois": val_depois.strip(),
+                            "valor_antes": str(val_antes).strip(),
+                            "valor_depois": str(val_depois).strip(),
                             "meta_roas": float(meta_roas_in),
                             "acos_calc_pct": float(acos_previsto),
                             "preco_venda": float(preco_in),
@@ -960,7 +1071,6 @@ elif pagina == "Anúncios da Campanha":
                 camp_sel = st.selectbox("Filtrar por Campanha", camps)
                 df_a_view = df_anu_f if camp_sel == "Todas" else df_anu_f[df_anu_f["campanha"] == camp_sel]
 
-                # Mini-KPIs da campanha selecionada
                 g_tot = df_a_view["gasto"].sum()
                 r_tot = df_a_view["receita"].sum()
                 roas_med = (r_tot / g_tot) if g_tot > 0 else 0.0
